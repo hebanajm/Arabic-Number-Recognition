@@ -1,0 +1,12 @@
+# Person 3 (custom CNN) and Person 4 (ResNet18 transfer learning)
+numpy>=1.24
+torch>=2.0
+torchvision>=0.15          # REQUIRED: transforms_custom.py uses torchvision.transforms.v2
+matplotlib>=3.7            # plot_training_curves.py
+Pillow>=10.0
+
+# Person 1 / Person 2 (data preparation and segmentation pipeline)
+opencv-python>=4.8
+
+# Person 1 (the Streamlit app)
+streamlit>=1.30

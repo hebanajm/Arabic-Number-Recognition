@@ -1,0 +1,41 @@
+[NOTE] Recorded output of measure_transform_impact.py against Person 3's ORIGINAL checkpoint
+[NOTE] (MADBase-only training data), which now lives in models/archive/. The 99.36% here is
+[NOTE] that checkpoint's number, not the shipped model's 99.27%. Kept as the record of the check.
+
+checkpoint: epoch 20 val_acc 0.9967
+
+--- Person 1's 1,163 real handwriting crops (uint8 0-255, what preprocess returns)
+  original transform : 97.16%   (0.503 ms/img)
+  fixed transform    : 97.16%   (0.469 ms/img)
+
+--- the same crops handed over as float 0-1 (any pipeline that normalises early)
+  original transform : 83.23%   <- the digit is destroyed
+  fixed transform    : 97.16%
+
+--- regression: official test / val set, uint8
+  test  original 99.36%  fixed 99.36%   (reported 99.36%)
+  val   fixed    99.67%   (reported 99.67%)
+
+--- per-class on the volunteer set, fixed transform
+  0: 100.0%  (n=118)
+  1:  78.7%  (n=155)
+  2: 100.0%  (n=124)
+  3: 100.0%  (n=100)
+  4: 100.0%  (n=86)
+  5: 100.0%  (n=105)
+  6: 100.0%  (n=122)
+  7: 100.0%  (n=121)
+  8: 100.0%  (n=130)
+  9: 100.0%  (n=102)
+
+--- confusion on the volunteer set (rows true, cols pred), fixed transform
+[[118   0   0   0   0   0   0   0   0   0]
+ [ 32 122   0   0   0   0   0   0   1   0]
+ [  0   0 124   0   0   0   0   0   0   0]
+ [  0   0   0 100   0   0   0   0   0   0]
+ [  0   0   0   0  86   0   0   0   0   0]
+ [  0   0   0   0   0 105   0   0   0   0]
+ [  0   0   0   0   0   0 122   0   0   0]
+ [  0   0   0   0   0   0   0 121   0   0]
+ [  0   0   0   0   0   0   0   0 130   0]
+ [  0   0   0   0   0   0   0   0   0 102]]

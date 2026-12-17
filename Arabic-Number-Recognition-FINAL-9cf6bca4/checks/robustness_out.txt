@@ -1,0 +1,13 @@
+| distortion | Custom CNN | ResNet18 (transfer) |
+|---|---|---|
+| clean (no distortion) | 98.50% | 99.00% |
+| rotate 15 | 97.50% | 96.00% |
+| rotate -15 | 96.00% | 96.50% |
+| rotate 25 | 94.50% | 89.00% |
+| noise | 49.50% | 48.50% |
+| blur | 98.50% | 85.00% |
+| thick pen | 99.00% | 96.00% |
+| shifted | 98.00% | 98.50% |
+
+200 digits from the official test set, seed 0, 28x28 crops, single CPU thread.
+noise = gaussian sigma 40 on the 0-255 crop, which is deliberately extreme.

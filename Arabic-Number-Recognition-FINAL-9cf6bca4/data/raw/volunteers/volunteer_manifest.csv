@@ -1,0 +1,5 @@
+writer_id,role,isolated_samples,multi_digit_sheets,status
+writer_001,Person 1 (Owner),1163,1,completed
+writer_002,Person 2,0,0,pending
+writer_003,Person 3,0,0,pending
+writer_004,Person 4,0,0,pending

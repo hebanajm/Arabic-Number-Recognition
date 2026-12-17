@@ -1,0 +1,21 @@
+number_1.png: written 01098765432 (11 digits), 11 boxes kept
+    Custom CNN           51098765432  (10/11 digits)
+    ResNet18 (transfer)  21098765432  (10/11 digits)
+number_2.png: written 220614897 (9 digits), 9 boxes kept
+    Custom CNN           220614897  (9/9 digits)
+    ResNet18 (transfer)  220614897  (9/9 digits)
+number_3.png: written 123458 (6 digits), 6 boxes kept
+    Custom CNN           123458  (6/6 digits)
+    ResNet18 (transfer)  123458  (6/6 digits)
+number_4.png: written 271809 (6 digits), 6 boxes kept
+    Custom CNN           271809  (6/6 digits)
+    ResNet18 (transfer)  271809  (6/6 digits)
+number_5.png: written 709632 (6 digits), 5 boxes kept
+    Custom CNN           79632  (1/6 digits)
+    ResNet18 (transfer)  79632  (1/6 digits)
+number_6.png: written 124509 (6 digits), 5 boxes kept
+    Custom CNN           12459  (4/6 digits)
+    ResNet18 (transfer)  12459  (4/6 digits)
+
+Custom CNN: digit accuracy 81.82% (36/44), exact numbers 3/6
+ResNet18 (transfer): digit accuracy 81.82% (36/44), exact numbers 3/6

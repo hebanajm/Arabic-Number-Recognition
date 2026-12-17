@@ -1,0 +1,7 @@
+filename,line,number,reading_direction,confidence,note
+data/raw/volunteers/writer_001/multi_digit/multi_1.jpg,1,01098765432,left-to-right,medium,"proposed reading, not confirmed by the writer; digits 9 and 10 are 4 then 3"
+data/raw/volunteers/writer_001/multi_digit/multi_1.jpg,2,220614897,left-to-right,high,"corrected 2026-12-17: Person 4 read the same line independently as 220614897, and both shipped models agree with him"
+data/raw/volunteers/writer_001/multi_digit/multi_1.jpg,3,123458,left-to-right,high,"corrected 2026-12-17: Person 4 read the same line independently as 123458, and both shipped models agree with him"
+data/raw/volunteers/writer_001/multi_digit/multi_1.jpg,4,271809,left-to-right,high,
+data/raw/volunteers/writer_001/multi_digit/multi_1.jpg,5,709632,left-to-right,high,
+data/raw/volunteers/writer_001/multi_digit/multi_1.jpg,6,123509,left-to-right,low,"UNRESOLVED: Person 4 reads this line as 124509. The segmenter drops one glyph here, so neither model can settle it; do not quote either reading as fact"
