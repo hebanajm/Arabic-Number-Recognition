@@ -347,3 +347,19 @@ pre code{font-family:inherit}
   border:1px solid var(--line);color:var(--ink-soft);background:rgba(20,17,15,.03)}
 .cmp-chip.unsure{border-color:var(--accent);color:var(--accent)}
 .cmp-note{font-size:.74rem;color:var(--muted);margin:6px 0 0}
+
+/* ------------------------------------------------------------ future work */
+.future{margin-top:26px;padding-top:20px;border-top:1px solid var(--line)}
+.future h3{font-family:var(--serif);font-size:1.15rem;margin:0 0 6px}
+.future ul{margin:12px 0 0;padding-left:18px;color:var(--ink-soft);font-size:.86rem;line-height:1.55}
+.future li{margin-bottom:9px}
+.future li b{color:var(--ink)}
+
+/* ------------------------------------------------------------- failures */
+.failures{padding:72px 0}
+.fail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;margin-top:26px}
+.fail{margin:0;padding:16px;border:1px solid var(--line);border-radius:14px;background:rgba(255,253,248,.7)}
+.fail img{image-rendering:pixelated;border-radius:8px;background:#000;margin-bottom:10px}
+.fail figcaption{font-size:.82rem;color:var(--ink-soft);line-height:1.5}
+.fail figcaption b{display:block;font-size:.95rem;color:var(--ink);margin-bottom:4px;font-family:var(--serif)}
+.fail figcaption span{display:block;margin-top:6px}
