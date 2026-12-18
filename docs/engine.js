@@ -230,7 +230,7 @@ export function percentile(arr, q) {
 /* ------------------------------------------------------------ segmentation */
 const ORDER_TOL = 0.40;
 
-function findBoxes(binary, w, h, minWRatio = 0.12, maxAreaRatio = 0.30) {
+function findBoxes(binary, w, h, minWRatio = 0.12, maxAreaRatio = 0.30, dotFloorRatio = 0.02) {
   const { comps } = components(binary, w, h, true);
   const imgArea = w * h;
   const raw = [];
@@ -243,25 +243,74 @@ function findBoxes(binary, w, h, minWRatio = 0.12, maxAreaRatio = 0.30) {
     if (ink < 0.04) continue;
     raw.push({ ...c, wasSplit: false, row: 0 });
   }
-  if (!raw.length) return [];
+  if (!raw.length) return { boxes: [], dots: [] };
   const hRef = percentile(raw.map(b => b.h), 75);
   const minSide = Math.max(4, 0.015 * Math.max(h, w) * 0.25);
   const minArea = Math.max(9, 0.012 * hRef * hRef);
-  const kept = [];
+  // Arabic-Indic zero is a dot: solid, round-ish, far smaller than a digit but
+  // above an absolute floor so dust and pen specks stay out. Whether a dot is
+  // part of the number is decided later, against the line it sits on.
+  const dotFloor = Math.max(9, dotFloorRatio * hRef * hRef);
+  const kept = [], dots = [];
   for (const b of raw) {
     if (Math.max(b.w, b.h) < minSide) continue;
+    const fill = countNonZero(binary, w, b.x, b.y, b.x + b.w, b.y + b.h) / (b.w * b.h);
+    if (b.h < 0.22 * hRef) {
+      const aspect = b.w / b.h;
+      if (b.w * b.h >= dotFloor && fill >= 0.55 && aspect >= 0.45 && aspect <= 2.4) dots.push(b);
+      continue;
+    }
     if (b.w * b.h < minArea) continue;
-    // Arabic-Indic zero is a dot, often a fifth of the digit height. Keep a
-    // small box when it is a solid blob of real ink, drop faint specks.
-    const solidDot = (b.w * b.h >= 0.004 * hRef * hRef) &&
-      (countNonZero(binary, w, b.x, b.y, b.x + b.w, b.y + b.h) / (b.w * b.h) >= 0.55);
-    if (b.h < 0.22 * hRef && !solidDot) continue;
     if (b.h > 2.2 * hRef || b.w > 2.5 * hRef) continue;
     if (b.w < Math.max(2, minWRatio * hRef)) continue;
     if (b.w / b.h > 3.0) continue;
     kept.push(b);
   }
-  return kept;
+  return { boxes: kept, dots };
+}
+
+// A dot joins the written line it sits on. On the pad every dot is kept: the
+// canvas carries no dust. In a photo a dot far from every line is a speck.
+function attachDots(boxes, dots, singleRow) {
+  if (!dots.length) return boxes;
+  const rows = new Map();
+  for (const b of boxes) {
+    if (!rows.has(b.row)) rows.set(b.row, []);
+    rows.get(b.row).push(b);
+  }
+  const out = boxes.slice();
+  const refH = boxes.length ? percentile(boxes.map(b => b.h), 50) : 0;
+  const gapTo = (a, b) => {
+    const gx = Math.max(0, Math.max(a.x - (b.x + b.w), b.x - (a.x + a.w)));
+    const gy = Math.max(0, Math.max(a.y - (b.y + b.h), b.y - (a.y + a.h)));
+    return Math.max(gx, gy);
+  };
+  for (const d of dots) {
+    const cy = d.y + d.h / 2;
+    // On the pad a small blob that hugs a digit is a broken piece of that
+    // stroke, not a zero: a deliberate zero stands clear of its neighbours.
+    if (singleRow && boxes.length && refH > 0) {
+      let nearest = Infinity;
+      for (const b of boxes) nearest = Math.min(nearest, gapTo(d, b));
+      if (nearest < Math.max(2, 0.10 * refH)) continue;
+    }
+    let row = singleRow ? 0 : -1;
+    if (!singleRow && rows.size) {
+      let bestGap = Infinity;
+      for (const [r, list] of rows) {
+        const top = Math.min(...list.map(b => b.y));
+        const bot = Math.max(...list.map(b => b.y + b.h));
+        const pad = Math.max(6, 0.10 * (bot - top));
+        const gap = Math.max(0, top - cy, cy - bot);
+        if (gap <= pad && gap < bestGap) { bestGap = gap; row = r; }
+      }
+    }
+    if (row < 0) continue;
+    d.row = row;
+    out.push(d);
+  }
+  out.sort((a, b) => a.row - b.row || a.x - b.x);
+  return out;
 }
 
 function mergeOverlapping(boxes) {
@@ -503,9 +552,11 @@ export function segmentNumber(grayIn, wIn, hIn, opts = {}) {
   }
   let binary = binarize(gray, w, h);
   const maxAreaRatio = opts.maxAreaRatio ?? 0.30;
-  let boxes = findBoxes(binary, w, h, minWRatio, maxAreaRatio);
+  const dotFloorRatio = opts.dotFloorRatio ?? 0.02;
+  let found = findBoxes(binary, w, h, minWRatio, maxAreaRatio, dotFloorRatio);
+  let boxes = found.boxes, dots = found.dots;
   let merges = 0, angle = 0, splits = 0;
-  if (!boxes.length) return { boxes: [], crops: [], gray, binary, w, h, scale, angle, merges, splits };
+  if (!boxes.length && !dots.length) return { boxes: [], crops: [], gray, binary, w, h, scale, angle, merges, splits };
   ({ boxes, merges } = mergeOverlapping(boxes));
 
   if (deskew) {
@@ -514,11 +565,12 @@ export function segmentNumber(grayIn, wIn, hIn, opts = {}) {
       const rot = rotateImage(gray, w, h, angle, borderMean(gray, w, h) > 127);
       gray = rot.data; w = rot.w; h = rot.h;
       binary = binarize(gray, w, h);
-      boxes = findBoxes(binary, w, h, minWRatio, maxAreaRatio);
+      found = findBoxes(binary, w, h, minWRatio, maxAreaRatio, dotFloorRatio);
+      boxes = found.boxes; dots = found.dots;
       ({ boxes, merges } = mergeOverlapping(boxes));
     }
   }
-  if (!boxes.length) return { boxes: [], crops: [], gray, binary, w, h, scale, angle, merges, splits };
+  if (!boxes.length && !dots.length) return { boxes: [], crops: [], gray, binary, w, h, scale, angle, merges, splits };
 
   const refH = percentile(boxes.map(b => b.h), 75);
   const before = boxes.length;
@@ -533,6 +585,7 @@ export function segmentNumber(grayIn, wIn, hIn, opts = {}) {
   } else {
     boxes = orderBoxes(boxes);
   }
+  boxes = attachDots(boxes, dots, !!opts.singleRow);
 
   let crops = boxes.map(b => {
     const x0 = Math.max(0, b.x - 2), y0 = Math.max(0, b.y - 2);

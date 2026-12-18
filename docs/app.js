@@ -75,7 +75,7 @@ $('#readBtn').addEventListener('click', () => {
   // The pad holds one number the visitor drew, so a single glyph may fill most
   // of the canvas; the photo path keeps the stricter cap.
   runRead(grayFrom(img.data, img.width, img.height), img.width, img.height,
-    { minWRatio: 0.045, maxAreaRatio: 0.75, singleRow: true, source: 'pad' });
+    { minWRatio: 0.045, maxAreaRatio: 0.75, singleRow: true, dotFloorRatio: 0.0015, source: 'pad' });
 });
 
 /* ---------------------------------------------------------------- tabs */
