@@ -70,9 +70,12 @@ pad.addEventListener('touchend', end);
 $('#clearBtn').addEventListener('click', () => { strokes = []; redraw(); reset(); });
 $('#undoBtn').addEventListener('click', () => { strokes.pop(); redraw(); });
 $('#readBtn').addEventListener('click', () => {
-  if (!strokes.length) { setStatus('nothing drawn yet'); return; }
+  if (!strokes.length) { setStatus('nothing drawn yet — write a digit first'); return; }
   const img = ctx.getImageData(0, 0, pad.width, pad.height);
-  runRead(grayFrom(img.data, img.width, img.height), img.width, img.height, { minWRatio: 0.045 });
+  // The pad holds one number the visitor drew, so a single glyph may fill most
+  // of the canvas; the photo path keeps the stricter cap.
+  runRead(grayFrom(img.data, img.width, img.height), img.width, img.height,
+    { minWRatio: 0.045, maxAreaRatio: 0.75, singleRow: true, source: 'pad' });
 });
 
 /* ---------------------------------------------------------------- tabs */
@@ -128,7 +131,11 @@ function grayFrom(rgba, w, h) {
 
 /* ---------------------------------------------------------------- read */
 let busy = false;
+const UNCERTAIN = 0.85;
+let lastRead = null;   // below this the demo says it is not sure instead of showing a reading
+
 async function runRead(gray, w, h, opts = {}) {
+  const source = opts.source || 'photo';
   if (busy) return;
   busy = true;
   $('#readBtn').disabled = true;
@@ -141,7 +148,9 @@ async function runRead(gray, w, h, opts = {}) {
     console.error(err); setStatus('segmentation failed'); busy = false; $('#readBtn').disabled = false; return;
   }
   if (!seg.boxes.length) {
-    setStatus('no digits found — try a sharper, higher-contrast image');
+    setStatus(source === 'pad'
+      ? 'no digit found — draw one digit, a little smaller, near the middle'
+      : 'no digits found — try a sharper, higher-contrast image');
     $('#empty').style.display = ''; $('#lines').innerHTML = ''; busy = false; $('#readBtn').disabled = false;
     return;
   }
@@ -165,7 +174,11 @@ async function runRead(gray, w, h, opts = {}) {
     lines.push({ row, digits, text: digits.map(d => AR[d.label]).join(''), ascii: digits.map(d => d.label).join('') });
   }
   render(seg, lines);
-  setStatus(`done — ${total} digits, ${lines.length} line${lines.length > 1 ? 's' : ''}`);
+  lastRead = { seg, lines };
+  const btn = $('#cmpBtn'); if (btn) btn.disabled = false;
+  const unsure = lines.reduce((n, l) => n + l.digits.filter(d => d.conf < UNCERTAIN).length, 0);
+  setStatus(`done — ${total} digit${total === 1 ? '' : 's'}, ${lines.length} line${lines.length > 1 ? 's' : ''}`
+    + (unsure ? ` · ${unsure} unsure` : ''));
   busy = false;
   $('#readBtn').disabled = false;
 }
@@ -173,6 +186,8 @@ async function runRead(gray, w, h, opts = {}) {
 /* -------------------------------------------------------------- render */
 function reset() {
   document.querySelector('.output-panel').classList.add('is-empty');
+  const note = $('#unsureNote');
+  note.classList.add('is-hidden'); note.innerHTML = '';
   $('#empty').style.display = '';
   $('#lines').innerHTML = '';
   $('#cropStrip').innerHTML = '<p class="tiny">Digit crops appear here after a read.</p>';
@@ -186,6 +201,7 @@ function reset() {
 function render(seg, lines) {
   $('#empty').style.display = 'none';
   document.querySelector('.output-panel').classList.remove('is-empty');
+  showUnsure(lines);
   const wrap = $('#lines');
   wrap.innerHTML = '';
   lines.forEach((line, n) => {
@@ -198,8 +214,8 @@ function render(seg, lines) {
     const chips = div.querySelector('.line-digits');
     line.digits.forEach(d => {
       const b = document.createElement('button');
-      b.className = 'digit-chip' + (d.conf < 0.7 ? ' low' : '');
-      b.innerHTML = `<span class="d">${AR[d.label]}</span>
+      b.className = 'digit-chip' + (d.conf < 0.7 ? ' low' : '') + (d.conf < UNCERTAIN ? ' unsure' : '');
+      b.innerHTML = `<span class="d">${AR[d.label]}${d.conf < UNCERTAIN ? '<span class="q">?</span>' : ''}</span>
         <span class="bar"><i style="width:${(d.conf * 100).toFixed(0)}%"></i></span>
         <span class="c">${(d.conf * 100).toFixed(0)}%</span>`;
       b.addEventListener('click', () => showProbs(d, b));
@@ -210,7 +226,23 @@ function render(seg, lines) {
   showProbs(lines[0].digits[0], wrap.querySelector('.digit-chip'));
   drawCrops(lines);
   drawBoxes(seg, lines);
-  $('#boxMeta').textContent = `${seg.boxes.length} digits · ${seg.angle ? `skew ${seg.angle.toFixed(1)}°` : 'no skew'}`;
+  $('#boxMeta').textContent = `${seg.boxes.length} digit${seg.boxes.length === 1 ? '' : 's'} · ${seg.angle ? `skew ${seg.angle.toFixed(1)}°` : 'no skew'}`;
+}
+
+// The last layer has to answer with one of ten digits, so a shape from outside
+// ٠–٩ (a Latin 3, a squiggle) still comes back as a digit, at low confidence.
+// Say so instead of showing the guess as a reading.
+function showUnsure(lines) {
+  const note = $('#unsureNote');
+  const unsure = lines.flatMap(l => l.digits).filter(d => d.conf < UNCERTAIN);
+  if (!unsure.length) { note.classList.add('is-hidden'); note.innerHTML = ''; return; }
+  const parts = unsure.map(d => d.probs.map((p, i) => [p, i])
+    .sort((a, b) => b[0] - a[0]).slice(0, 2)
+    .map(([p, i]) => `${AR[i]} ${(p * 100).toFixed(0)}%`).join(' or '));
+  note.innerHTML = '<strong>Not sure.</strong> '
+    + 'The classifier must choose one of ٠–٩, and this shape sits between: '
+    + parts.join('; ') + '. Draw it larger, or read a photo of a written number instead.';
+  note.classList.remove('is-hidden');
 }
 
 function showProbs(d, chip) {
@@ -269,6 +301,153 @@ function drawBoxes(seg, lines) {
     c.strokeRect(b.x * scale, b.y * scale, b.w * scale, b.h * scale);
   }
 }
+
+/* --------------------------------------------- transfer model (ONNX/WASM) */
+const ORT_VER = '1.20.1';
+const ORT_URL = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VER}/dist/ort.min.js`;
+const ORT_PATH = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VER}/dist/`;
+const IM_MEAN = [0.485, 0.456, 0.406], IM_STD = [0.229, 0.224, 0.225];
+let ORT = null, transferSession = null, transferLoading = null;
+
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const el = document.createElement('script');
+    el.src = src; el.async = true;
+    el.onload = () => res();
+    el.onerror = () => rej(new Error('could not load ' + src));
+    document.head.appendChild(el);
+  });
+}
+
+// 28x28 ink (0-255) -> 224x224x3 float32 NCHW, exactly the Python transform:
+// /255, replicate to 3 channels, bilinear resize align_corners=false, ImageNet mean/std.
+function toTransferInput(img28, size = 224) {
+  const out = new Float32Array(3 * size * size);
+  const scale = 28 / size;
+  const src = (dst) => Math.max(0, (dst + 0.5) * scale - 0.5);
+  for (let y = 0; y < size; y++) {
+    const fy = src(y), y0 = Math.min(27, Math.floor(fy)), y1 = Math.min(27, y0 + 1), wy = fy - y0;
+    for (let x = 0; x < size; x++) {
+      const fx = src(x), x0 = Math.min(27, Math.floor(fx)), x1 = Math.min(27, x0 + 1), wx = fx - x0;
+      const a = img28[y0 * 28 + x0], b = img28[y0 * 28 + x1];
+      const c = img28[y1 * 28 + x0], d = img28[y1 * 28 + x1];
+      const v = (((a * (1 - wx) + b * wx) * (1 - wy)) + ((c * (1 - wx) + d * wx) * wy)) / 255;
+      const o = y * size + x, plane = size * size;
+      out[o] = (v - IM_MEAN[0]) / IM_STD[0];
+      out[plane + o] = (v - IM_MEAN[1]) / IM_STD[1];
+      out[2 * plane + o] = (v - IM_MEAN[2]) / IM_STD[2];
+    }
+  }
+  return out;
+}
+
+async function ensureTransfer() {
+  if (transferSession) return transferSession;
+  if (transferLoading) return transferLoading;
+  const meta = $('#cmpMeta');
+  transferLoading = (async () => {
+    if (!ORT) {
+      meta.textContent = 'loading onnxruntime-web…';
+      await loadScript(ORT_URL);
+      ORT = window.ort;
+      if (!ORT) throw new Error('onnxruntime-web did not load');
+      // GitHub Pages sends no COOP/COEP headers, so no SharedArrayBuffer:
+      // single-threaded WASM only.
+      ORT.env.wasm.numThreads = 1;
+      ORT.env.wasm.wasmPaths = ORT_PATH;
+    }
+    meta.textContent = 'downloading the transfer model (11 MB)…';
+    const res = await fetch('transfer.onnx');
+    if (!res.ok) throw new Error('transfer.onnx not found (HTTP ' + res.status + ')');
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    meta.textContent = 'starting the transfer model…';
+    transferSession = await ORT.InferenceSession.create(bytes, {
+      executionProviders: ['wasm'], graphOptimizationLevel: 'all',
+    });
+    return transferSession;
+  })();
+  try { return await transferLoading; }
+  catch (e) { transferLoading = null; throw e; }
+}
+
+async function predictTransfer(img28) {
+  const session = await ensureTransfer();
+  const input = new ORT.Tensor('float32', toTransferInput(img28), [1, 3, 224, 224]);
+  const out = await session.run({ input });
+  const logits = Array.from(out.logits.data);
+  let max = -Infinity;
+  for (const v of logits) if (v > max) max = v;
+  const p = logits.map(v => Math.exp(v - max));
+  const sum = p.reduce((a, b) => a + b, 0);
+  const probs = p.map(v => v / sum);
+  let best = 0;
+  for (let i = 1; i < probs.length; i++) if (probs[i] > probs[best]) best = i;
+  return { label: best, conf: probs[best], probs };
+}
+
+function cmpRow(name, digits, meanConf) {
+  const row = document.createElement('div');
+  row.className = 'cmp-row';
+  row.innerHTML = `<span class="cmp-model">${name}</span>
+    <span class="cmp-value">${digits.map(d => AR[d.label]).join('')}</span>
+    <span class="cmp-conf">${(meanConf * 100).toFixed(1)}% mean</span>`;
+  const chips = document.createElement('div');
+  chips.className = 'cmp-chips';
+  digits.forEach(d => {
+    const c = document.createElement('span');
+    c.className = 'cmp-chip' + (d.conf < UNCERTAIN ? ' unsure' : '');
+    c.textContent = `${AR[d.label]}${d.conf < UNCERTAIN ? '?' : ''} ${(d.conf * 100).toFixed(0)}%`;
+    chips.appendChild(c);
+  });
+  const wrap = document.createElement('div');
+  wrap.appendChild(row);
+  wrap.appendChild(chips);
+  return wrap;
+}
+
+let comparing = false;
+async function compareModels() {
+  if (!lastRead || comparing) return;
+  const btn = $('#cmpBtn'), body = $('#cmpBody'), meta = $('#cmpMeta');
+  comparing = true; btn.disabled = true;
+  body.innerHTML = '';
+  const t0 = performance.now();
+  try {
+    await ensureTransfer();
+    const loadMs = Math.round(performance.now() - t0);
+    const cnnDigits = lastRead.lines.flatMap(l => l.digits);
+    const trDigits = [];
+    for (let i = 0; i < cnnDigits.length; i++) {
+      meta.textContent = `reading ${i + 1}/${cnnDigits.length} digits…`;
+      const r = await predictTransfer(cnnDigits[i].img28);
+      trDigits.push({ ...r, i });
+      if (i % 3 === 2) await new Promise(r2 => setTimeout(r2, 0));
+    }
+    // one block per written line
+    let k = 0;
+    lastRead.lines.forEach((line, n) => {
+      const cnn = line.digits;
+      const tr = trDigits.slice(k, k + cnn.length);
+      k += cnn.length;
+      const mean = arr => arr.reduce((a, d) => a + d.conf, 0) / arr.length;
+      const head = document.createElement('p');
+      head.className = 'cmp-note';
+      head.textContent = lastRead.lines.length > 1 ? `line ${n + 1}` : '';
+      if (head.textContent) body.appendChild(head);
+      body.appendChild(cmpRow('Custom CNN', cnn, mean(cnn)));
+      body.appendChild(cmpRow('ResNet18', tr, mean(tr)));
+    });
+    const ms = Math.round(performance.now() - t0);
+    meta.textContent = `loaded in ${loadMs} ms · ${ms} ms for ${trDigits.length} digits`;
+  } catch (e) {
+    console.error(e);
+    meta.textContent = 'transfer model failed to load';
+    body.innerHTML = `<p class="cmp-note">${e.message}. The page works without it: the custom CNN above runs locally with no download.</p>`;
+  } finally {
+    comparing = false; btn.disabled = false;
+  }
+}
+if ($('#cmpBtn')) $('#cmpBtn').addEventListener('click', compareModels);
 
 /* -------------------------------------------------------------- charts */
 const NS = 'http://www.w3.org/2000/svg';

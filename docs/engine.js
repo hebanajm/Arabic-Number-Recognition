@@ -230,14 +230,14 @@ export function percentile(arr, q) {
 /* ------------------------------------------------------------ segmentation */
 const ORDER_TOL = 0.40;
 
-function findBoxes(binary, w, h, minWRatio = 0.12) {
+function findBoxes(binary, w, h, minWRatio = 0.12, maxAreaRatio = 0.30) {
   const { comps } = components(binary, w, h, true);
   const imgArea = w * h;
   const raw = [];
   for (const c of comps) {
     if (c.w <= 1 || c.h <= 1) continue;
     const area = c.w * c.h;
-    if (area > 0.30 * imgArea) continue;
+    if (area > maxAreaRatio * imgArea) continue;
     if (c.h > 0.95 * h || c.w > 0.9 * w) continue;
     const ink = countNonZero(binary, w, c.x, c.y, c.x + c.w, c.y + c.h) / area;
     if (ink < 0.04) continue;
@@ -251,7 +251,11 @@ function findBoxes(binary, w, h, minWRatio = 0.12) {
   for (const b of raw) {
     if (Math.max(b.w, b.h) < minSide) continue;
     if (b.w * b.h < minArea) continue;
-    if (b.h < 0.22 * hRef) continue;
+    // Arabic-Indic zero is a dot, often a fifth of the digit height. Keep a
+    // small box when it is a solid blob of real ink, drop faint specks.
+    const solidDot = (b.w * b.h >= 0.004 * hRef * hRef) &&
+      (countNonZero(binary, w, b.x, b.y, b.x + b.w, b.y + b.h) / (b.w * b.h) >= 0.55);
+    if (b.h < 0.22 * hRef && !solidDot) continue;
     if (b.h > 2.2 * hRef || b.w > 2.5 * hRef) continue;
     if (b.w < Math.max(2, minWRatio * hRef)) continue;
     if (b.w / b.h > 3.0) continue;
@@ -281,15 +285,34 @@ function mergeOverlapping(boxes) {
 }
 
 export function orderBoxes(boxes, tolRatio = ORDER_TOL) {
+  // Two boxes belong to the same written line when their vertical extents
+  // overlap, not when their centres are close. Centre distance fails on real
+  // handwriting: one tall glyph (a ٨ with a long descender, a ٧ whose stroke
+  // dips) pulls the row's centre down and the rest of the line is cut off, so
+  // one written number is reported as two. tolRatio is the share of the
+  // shorter box that must overlap.
   if (!boxes.length) return [];
-  const med = percentile(boxes.map(b => b.h), 50);
-  const tol = Math.max(tolRatio * (med || 1), 6);
+  const need = Math.max(tolRatio, 0.05);
   const ordered = boxes.slice().sort((a, b) => (a.y + a.h / 2) - (b.y + b.h / 2));
   const rows = [[ordered[0]]];
+  const spans = [[ordered[0].y, ordered[0].y + ordered[0].h]];
   for (let i = 1; i < ordered.length; i++) {
-    const b = ordered[i], last = rows[rows.length - 1];
-    const lastCy = Math.max(...last.map(r => r.y + r.h / 2));
-    if ((b.y + b.h / 2) - lastCy > tol) rows.push([b]); else last.push(b);
+    const b = ordered[i];
+    const top = b.y, bot = b.y + b.h;
+    let placed = false;
+    for (let r = rows.length - 1; r >= 0; r--) {
+      const [rTop, rBot] = spans[r];
+      const overlap = Math.min(bot, rBot) - Math.max(top, rTop);
+      const shorter = Math.min(b.h, rBot - rTop);
+      if (shorter > 0 && overlap >= need * shorter) {
+        rows[r].push(b);
+        spans[r][0] = Math.min(rTop, top);
+        spans[r][1] = Math.max(rBot, bot);
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) { rows.push([b]); spans.push([top, bot]); }
   }
   rows.sort((a, b) => mean(a.map(r => r.y + r.h / 2)) - mean(b.map(r => r.y + r.h / 2)));
   const out = [];
@@ -479,7 +502,8 @@ export function segmentNumber(grayIn, wIn, hIn, opts = {}) {
     gray = resize(gray, w, h, nw, nh); w = nw; h = nh;
   }
   let binary = binarize(gray, w, h);
-  let boxes = findBoxes(binary, w, h, minWRatio);
+  const maxAreaRatio = opts.maxAreaRatio ?? 0.30;
+  let boxes = findBoxes(binary, w, h, minWRatio, maxAreaRatio);
   let merges = 0, angle = 0, splits = 0;
   if (!boxes.length) return { boxes: [], crops: [], gray, binary, w, h, scale, angle, merges, splits };
   ({ boxes, merges } = mergeOverlapping(boxes));
@@ -490,7 +514,7 @@ export function segmentNumber(grayIn, wIn, hIn, opts = {}) {
       const rot = rotateImage(gray, w, h, angle, borderMean(gray, w, h) > 127);
       gray = rot.data; w = rot.w; h = rot.h;
       binary = binarize(gray, w, h);
-      boxes = findBoxes(binary, w, h, minWRatio);
+      boxes = findBoxes(binary, w, h, minWRatio, maxAreaRatio);
       ({ boxes, merges } = mergeOverlapping(boxes));
     }
   }
@@ -501,7 +525,14 @@ export function segmentNumber(grayIn, wIn, hIn, opts = {}) {
   boxes = splitTouching(binary, w, boxes, refH);
   splits = Math.max(0, boxes.length - before);
   boxes = boxes.filter(b => looksLikeDigit(binary, w, b, refH, minWRatio));
-  boxes = orderBoxes(boxes);
+  if (opts.singleRow) {
+    // The pad holds one number, so every digit joins one line read left to
+    // right, wherever the visitor put it. A photo keeps real row grouping.
+    boxes.sort((a, b) => a.x - b.x);
+    boxes.forEach(b => { b.row = 0; });
+  } else {
+    boxes = orderBoxes(boxes);
+  }
 
   let crops = boxes.map(b => {
     const x0 = Math.max(0, b.x - 2), y0 = Math.max(0, b.y - 2);
@@ -552,13 +583,14 @@ export function preprocessDigitCrop(crop, target = 28, boxSize = 20) {
   let nDarker = 0;
   for (let i = 0; i < blurred.length; i++) if (blurred[i] < thresh) { darker[i] = 1; nDarker++; }
   const fracDarker = nDarker / blurred.length;
-  let ink;
-  if (fracDarker >= 0.005 && fracDarker <= 0.45) ink = darker;
-  else if ((1 - fracDarker) >= 0.005 && (1 - fracDarker) <= 0.45) ink = darker.map(v => v ? 0 : 1);
-  else {
-    const border = borderMean(blurred, w, h);
-    ink = border > 127 ? darker : darker.map(v => v ? 0 : 1);
-  }
+  // Polarity: the crop is a tight box plus a 2px pad, so its outer ring is
+  // background. Trust that ring, not which side of the threshold holds the
+  // minority: a thick pen stroke fills most of a tight crop (fracDarker well
+  // past 0.5), and a minority-based rule then reads the paper as the digit.
+  const border = borderMean(blurred, w, h);
+  let ink = border > 127 ? darker : darker.map(v => v ? 0 : 1);
+  if (fracDarker < 0.005) ink = darker.map(v => v ? 0 : 1);
+  else if (1 - fracDarker < 0.005) ink = darker;
   let inkCount = 0; for (const v of ink) if (v) inkCount++;
   if (inkCount / ink.length >= 0.98) return blank;
 

@@ -58,7 +58,7 @@ a{color:inherit}
 /* ============================================================== layout */
 main{overflow:hidden}
 section{padding:clamp(48px,6vw,86px) clamp(18px,4vw,48px);position:relative;scroll-margin-top:72px}
-.hero,.try,.pipeline,.data,.models,.results,.reproduce,.limits,.cite{max-width:1240px;margin:0 auto}
+.hero,.try,.pipeline,.data,.models,.results,.reproduce,.limits{max-width:1240px;margin:0 auto}
 .eyebrow{
   font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);
   margin:0 0 14px;font-weight:500;
@@ -186,6 +186,13 @@ h3{font-size:1.12rem;letter-spacing:-.01em;line-height:1.25}
 .digit-chip .bar{width:100%;height:3px;border-radius:2px;background:rgba(20,17,15,.1);overflow:hidden}
 .digit-chip .bar i{display:block;height:100%;background:var(--teal)}
 .digit-chip.low .bar i{background:var(--accent)}
+.digit-chip.unsure{border-color:var(--accent);background:rgba(180,69,31,.06)}
+.digit-chip .q{font-size:.62rem;color:var(--accent);margin-left:1px}
+.unsure-note{margin:0 0 14px;padding:10px 12px;border-left:3px solid var(--accent);border-radius:8px;
+  background:rgba(180,69,31,.06);color:var(--ink-soft);font-size:.82rem;line-height:1.45}
+.unsure-note strong{color:var(--accent)}
+.unsure-note.is-hidden{display:none}
+.pad-note{margin:10px 0 0;max-width:44ch}
 
 .views{display:grid;grid-template-columns:1fr;gap:14px;margin-top:18px}
 .view{border-top:1px solid var(--line);padding-top:12px}
@@ -283,10 +290,6 @@ pre code{font-family:inherit}
 .limit-grid h3{font-size:.98rem;margin-bottom:8px}
 .limit-grid p{margin:0;font-size:.84rem;color:var(--ink-soft)}
 
-/* ============================================================= citation */
-.cite{max-width:1240px;margin:0 auto;padding-top:0}
-.cite h2{font-size:1.4rem;margin-bottom:14px}
-
 /* =============================================================== footer */
 .foot{
   max-width:1240px;margin:0 auto;display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;
@@ -328,3 +331,19 @@ pre code{font-family:inherit}
 
 /* output panel: hide the analysis blocks until there is a reading */
 .output-panel.is-empty .views,.output-panel.is-empty .probs{display:none}
+
+/* --------------------------------------------------- models compared block */
+.compare{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.cmp-btn{margin:8px 0 4px;width:100%;justify-content:center}
+.cmp-btn[disabled]{opacity:.55}
+.cmp-body{margin-top:6px}
+.cmp-row{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px dashed var(--line)}
+.cmp-row:first-child{border-top:0}
+.cmp-model{flex:0 0 96px;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.cmp-value{font-family:var(--serif);font-size:1.15rem;line-height:1.1;min-width:2ch}
+.cmp-conf{font-family:var(--mono);font-size:.66rem;color:var(--muted);margin-left:auto;white-space:nowrap}
+.cmp-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.cmp-chip{font-family:var(--mono);font-size:.6rem;padding:2px 5px;border-radius:6px;
+  border:1px solid var(--line);color:var(--ink-soft);background:rgba(20,17,15,.03)}
+.cmp-chip.unsure{border-color:var(--accent);color:var(--accent)}
+.cmp-note{font-size:.74rem;color:var(--muted);margin:6px 0 0}

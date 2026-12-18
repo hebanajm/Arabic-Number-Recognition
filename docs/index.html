@@ -123,6 +123,7 @@
             <button class="btn btn-small" id="clearBtn" type="button">Clear</button>
             <button class="btn btn-primary" id="readBtn" type="button">Read it</button>
           </div>
+          <p class="tiny pad-note">Arabic-Indic digits ٠–٩ only, one continuous stroke per digit. A Latin digit (an English 3, say) has no class here, so the answer can only be a guess.</p>
         </div>
 
         <div class="tab-body is-hidden" data-panel="upload">
@@ -148,7 +149,19 @@
             <span class="empty-digit">٠</span>
             <p>Your number appears here, digit by digit, with the confidence the model had in each one.</p>
           </div>
+          <p class="unsure-note is-hidden" id="unsureNote" role="status"></p>
           <div class="lines" id="lines"></div>
+        </div>
+
+        <div class="compare" id="compare">
+          <div class="view-head">
+            <span>Models compared</span>
+            <span class="meta" id="cmpMeta">transfer model not loaded</span>
+          </div>
+          <button class="btn btn-small cmp-btn" id="cmpBtn" type="button" disabled>
+            Run the transfer model <span class="mono">· ResNet18, 11 MB, on demand</span>
+          </button>
+          <div class="cmp-body" id="cmpBody"></div>
         </div>
 
         <div class="views">
@@ -343,7 +356,7 @@ python compare_models.py                   # the comparison table</code></pre>
       <article><h3>Segmentation is the weak point</h3><p>On six numbers cut from a real photograph, both models score 81.8% per digit and get 3 of 6 numbers exactly right. Every failure is a lost or merged glyph, not a misread one.</p></article>
       <article><h3>Noise is fatal</h3><p>Gaussian noise at σ = 40 drops both models to about 50% — close to guessing. That is the honest answer for 28×28 crops, not a bug in the demo.</p></article>
       <article><h3>Zero (٠) is the hard class</h3><p>Arabic-Indic zero is a small dot. It is the worst class at 95.9%, and a dot that falls below the size gate disappears from the number entirely.</p></article>
-      <article><h3>Ten symbols, one script</h3><p>Only Arabic-Indic digits ٠–٩. Latin digits, letters and punctuation are outside the training distribution, and the model will still answer with a digit.</p></article>
+      <article><h3>Ten symbols, one script</h3><p>Only Arabic-Indic digits ٠–٩. Latin digits, letters and punctuation are outside the training distribution, and the model will still answer with a digit. Drawing an English 3 on the pad comes back as ٤ or ٦ at about 30% confidence: the demo now labels that "not sure" instead of showing it as a reading.</p></article>
     </div>
   </section>
 
