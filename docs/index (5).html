@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Raqam — reading handwritten Arabic-Indic digits in the browser</title>
+<meta name="description" content="A 435k-parameter CNN that reads handwritten Arabic-Indic numbers (٠١٢٣٤٥٦٧٨٩) from a photo or a drawing, running entirely in the browser. Compared with a ResNet18 transfer model on the same unseen test set." />
+<meta property="og:title" content="Raqam — handwritten Arabic-Indic digit recognition" />
+<meta property="og:description" content="Draw or photograph a number; a small CNN segments and reads it in your browser. 99.27% on 10,000 unseen digits." />
+<meta property="og:image" content="assets/hero.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%2314110f'/><text x='50' y='72' font-size='62' text-anchor='middle' fill='%23f6f1e7' font-family='serif'>٧</text></svg>">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="nav">
+  <a class="brand" href="#top"><span class="brand-mark">٧</span><span>Raqam</span></a>
+  <nav>
+    <a href="#abstract">Abstract</a>
+    <a href="#try">Demo</a>
+    <a href="#pipeline">Method</a>
+    <a href="#data">Dataset</a>
+    <a href="#models">Models</a>
+    <a href="#results">Results</a>
+    <a href="#reproduce">Reproduce</a>
+  </nav>
+  <a class="nav-cta" href="https://github.com/hebanajm/Arabic-Number-Recognition" target="_blank" rel="noopener">Code ↗</a>
+</header>
+
+<main id="top">
+
+  <!-- ============================================================ TITLE -->
+  <section class="hero">
+    <div class="hero-text">
+      <p class="eyebrow">Computer Vision · Course project · 2026</p>
+      <h1>Raqam<span class="dot">.</span><br><span class="quiet">Reading handwritten</span><br><span class="accent">Arabic-Indic numbers</span><br>with a small CNN</h1>
+      <p class="authors">Sphinx University, New Assiut, Egypt<br>
+      Supervised by Dr. Khaled Fathy and Eng. Aya Allah Alaa</p>
+      <p class="lede">
+        Ten symbols, ٠ to ٩, written by hand and photographed with a phone. A 435,754-parameter
+        network learns them from 50,990 images, then reads whole numbers off a page: threshold, find
+        the digits, straighten the line, split the ones that touch, group them into rows, and name
+        each one. The whole pipeline runs in this browser tab.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#try">Try the demo</a>
+        <a class="btn btn-ghost" href="https://github.com/hebanajm/Arabic-Number-Recognition" target="_blank" rel="noopener">Code &amp; report ↗</a>
+      </div>
+      <ul class="facts">
+        <li><b>99.27%</b><span>test accuracy</span></li>
+        <li><b>435,754</b><span>parameters</span></li>
+        <li><b>1.76 MB</b><span>model file</span></li>
+        <li><b>0.9 ms</b><span>per digit</span></li>
+        <li><b>0</b><span>servers</span></li>
+      </ul>
+    </div>
+    <figure class="hero-figure">
+      <img src="assets/hero.png" alt="A handwritten sheet of five Arabic-Indic numbers with detected digit boxes and the predicted number written above each line." />
+      <figcaption><b>Figure 1.</b> Five handwritten numbers from a teammate who contributed no training data. All five read correctly — 55 digits, five lines. The six-number sheet in the limitations section is a different sheet, from a different writer.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ========================================================= ABSTRACT -->
+  <section id="abstract" class="abstract">
+    <div class="abstract-inner">
+      <h2>Abstract</h2>
+      <div class="abstract-body">
+      <p>
+        Arabic-Indic digits are ten symbols that change shape with the writer: the zero is a dot,
+        the four can close into a loop, the one is a bare stroke. Inside a number they run left to
+        right, against the direction of the Arabic text around them. This project
+        asks a narrow question — can a network small enough to ship inside a web page read a
+        handwritten number from an ordinary photograph? We trained a six-layer convolutional network
+        from scratch on 50,990 images (the public MADBase set plus handwriting collected for this
+        project) and compared it with a frozen ImageNet ResNet18 with a learned head, evaluated on
+        the same 10,000-image test set and on 465 held-out crops written by the volunteer who also
+        contributed other crops to training — one hand, not new writers.
+        The custom network reaches 99.27% on the test set and 99.57% on the held-out handwriting, with
+        25× fewer parameters, 25× smaller on disk and 40× faster per digit than the transfer model.
+        Segmentation, not classification, is the binding constraint: on numbers cut from a real
+        photograph, both models drop to 81.8% per digit because glyphs are lost or merged before they
+        reach the network.
+      </p>
+      <p class="abstract-links">
+        <a href="https://github.com/hebanajm/Arabic-Number-Recognition" target="_blank" rel="noopener">Code</a>
+        <a href="https://github.com/hebanajm/Arabic-Number-Recognition/blob/main/reports/COMPARISON.md" target="_blank" rel="noopener">Comparison report</a>
+        <a href="https://github.com/hebanajm/Arabic-Number-Recognition/blob/main/README.md" target="_blank" rel="noopener">README</a>
+        <a href="#reproduce">Reproduce</a>
+      </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================= DEMO -->
+  <section id="try" class="try">
+    <div class="section-head">
+      <p class="eyebrow">Live demo</p>
+      <h2>Write a number, or hand it a photo.</h2>
+      <p class="section-sub">
+        Everything below runs on your device: the same segmentation and the same weights as the
+        Python app, reimplemented in plain JavaScript. Nothing is uploaded, and no server answers.
+      </p>
+    </div>
+
+    <div class="demo-grid">
+      <div class="panel input-panel">
+        <div class="tabs" role="tablist">
+          <button class="tab is-active" data-tab="draw" role="tab" aria-selected="true">Draw</button>
+          <button class="tab" data-tab="upload" role="tab" aria-selected="false">Photo</button>
+        </div>
+
+        <div class="tab-body" data-panel="draw">
+          <div class="pad-wrap">
+            <canvas id="pad" width="420" height="420" aria-label="Drawing area"></canvas>
+            <div class="pad-hint" id="padHint">Write a number here, e.g. ٤٢</div>
+          </div>
+          <div class="pad-tools">
+            <label class="brush"><span>Pen</span><input type="range" id="brush" min="3" max="16" value="8" /></label>
+            <button class="btn btn-small" id="undoBtn" type="button">Undo</button>
+            <button class="btn btn-small" id="clearBtn" type="button">Clear</button>
+            <button class="btn btn-primary" id="readBtn" type="button">Read it</button>
+          </div>
+          <p class="tiny pad-note">Arabic-Indic digits ٠–٩ only, one continuous stroke per digit. A Latin digit (an English 3, say) has no class here, so the answer can only be a guess.</p>
+        </div>
+
+        <div class="tab-body is-hidden" data-panel="upload">
+          <div class="drop" id="drop">
+            <input type="file" id="file" accept="image/*" hidden />
+            <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <p><strong>Drop a photo</strong> of handwritten digits, or</p>
+            <button class="btn btn-small" id="pickBtn" type="button">Choose a file</button>
+            <p class="tiny">One number per written line. A phone photo of a page works well.</p>
+          </div>
+          <button class="btn btn-ghost demo-btn" id="demoBtn" type="button">Use the demo sheet <span class="mono">· 5 numbers, 55 digits</span></button>
+        </div>
+      </div>
+
+      <div class="panel output-panel is-empty">
+        <div class="out-head">
+          <span class="out-label">Reading</span>
+          <span class="out-status" id="status">loading model…</span>
+        </div>
+
+        <div class="reading">
+          <div class="empty" id="empty">
+            <span class="empty-digit">٠</span>
+            <p>Your number appears here, digit by digit, with the confidence the model had in each one.</p>
+          </div>
+          <p class="unsure-note is-hidden" id="unsureNote" role="status"></p>
+          <div class="lines" id="lines"></div>
+        </div>
+
+        <div class="compare" id="compare">
+          <div class="view-head">
+            <span>Models compared</span>
+            <span class="meta" id="cmpMeta">transfer model not loaded</span>
+          </div>
+          <button class="btn btn-small cmp-btn" id="cmpBtn" type="button" disabled>
+            Run the transfer model <span class="mono">· ResNet18, 11 MB, on demand</span>
+          </button>
+          <div class="cmp-body" id="cmpBody"></div>
+        </div>
+
+        <div class="views">
+          <div class="view">
+            <div class="view-head"><span>Detected digits</span><span class="meta" id="boxMeta"></span></div>
+            <canvas id="viewBoxes" width="520" height="360"></canvas>
+          </div>
+          <div class="view">
+            <div class="view-head"><span>What the model sees</span><span class="meta">28 × 28 crops</span></div>
+            <div class="crop-strip" id="cropStrip"><p class="tiny">Digit crops appear here after a read.</p></div>
+          </div>
+        </div>
+
+        <div class="probs" id="probs">
+          <div class="view-head"><span>Class probabilities</span><span class="meta" id="probsFor">click a digit</span></div>
+          <div class="prob-rows" id="probRows"></div>
+        </div>
+      </div>
+    </div>
+
+    <p class="footnote">
+      The demo ships the custom CNN, which loads with the page. The ResNet18 is a 44.81 MB PyTorch
+      checkpoint and 40× slower per digit; for the browser it was exported to ONNX and quantised to
+      11.3 MB, and the page fetches it only when someone presses “Run the transfer model”, so a
+      visitor who never asks never downloads it. Both models run on the same crops and the same
+      segmentation, here and in the results below.
+    </p>
+  </section>
+
+  <!-- ========================================================== PIPELINE -->
+  <section id="pipeline" class="pipeline">
+    <div class="section-head">
+      <p class="eyebrow">Method</p>
+      <h2>Six steps from ink to number.</h2>
+      <p class="section-sub">The classifier is the easy part. Getting one clean 28×28 digit out of a photograph is where the work is.</p>
+    </div>
+    <figure class="method-figure">
+      <img src="assets/pipeline.png" alt="Four panels: the input photo, the binarised image, the detected digit boxes, and the 28 by 28 crops fed to the network." />
+      <figcaption><b>Figure 2.</b> The same sheet at each stage, produced by the shipped pipeline: adaptive binarisation, box detection, and the normalised crops that reach the CNN.</figcaption>
+    </figure>
+    <ol class="steps">
+      <li>
+        <span class="step-no">01</span><h3>Binarise</h3>
+        <p>Gaussian blur, then an adaptive threshold (31 px window, C = 12) that copes with uneven light, and a 3×3 opening to drop paper speckle.</p>
+      </li>
+      <li>
+        <span class="step-no">02</span><h3>Find the digits</h3>
+        <p>Connected components, filtered by size <em>relative to the digits in the same image</em> — her ٠ is a dot about 15 px across, and a fixed absolute threshold used to delete it.</p>
+      </li>
+      <li>
+        <span class="step-no">03</span><h3>Straighten</h3>
+        <p>The tilt of a line is measured from the centres of its boxes, not from the ink blob, then the image is rotated and detected again.</p>
+      </li>
+      <li>
+        <span class="step-no">04</span><h3>Split touching digits</h3>
+        <p>A box too wide for one digit is cut at the deepest valley of its vertical projection, and both halves must still look like digits in their own right.</p>
+      </li>
+      <li>
+        <span class="step-no">05</span><h3>Order into lines</h3>
+        <p>Boxes are grouped into rows by a gap in their vertical centres, then read left to right — a page of five numbers gives five answers, not one 55-digit string.</p>
+      </li>
+      <li>
+        <span class="step-no">06</span><h3>Classify</h3>
+        <p>Each crop becomes 28×28: Otsu, keep the largest ink, scale the longest side to 20 px, centre it. The CNN returns ten scores; a softmax turns them into confidence.</p>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ============================================================ DATA -->
+  <section id="data" class="data">
+    <div class="section-head">
+      <p class="eyebrow">Dataset</p>
+      <h2>60,000 digits, plus our own handwriting.</h2>
+      <p class="section-sub">The public MADBase set does the heavy lifting. Volunteer sheets — a real person with a real pen — test whether the model generalises past it.</p>
+    </div>
+    <div class="data-grid">
+      <article class="card big">
+        <h3>MADBase</h3>
+        <p>Handwritten Arabic-Indic digits collected at the American University in Cairo: 60,000 training and 10,000 test images, 28×28, white ink on black.</p>
+        <p class="src"><a href="https://datacenter.aucegypt.edu/shazeem/" target="_blank" rel="noopener">datacenter.aucegypt.edu/shazeem</a></p>
+      </article>
+      <article class="card"><h3>Our own sheets</h3><p>Ten photographed pages, one digit per page, plus a multi-digit sheet. 1,163 crops extracted from those pages by connected components.</p></article>
+      <article class="card"><h3>Shared team crops</h3><p>330 more digits — 33 of each class — written by other volunteers and shared across the team.</p></article>
+      <article class="card"><h3>Held out, but not a new writer</h3><p>465 of the volunteer's 1,163 crops never entered training — no shared image. Her other 698 crops did, so this score measures one hand the model has seen, not a stranger's. The five-number demo sheet is from a teammate who contributed nothing to training.</p></article>
+    </div>
+    <div class="split-bar" aria-label="Training split composition">
+      <div class="split-piece" style="--w:49.0"></div>
+      <div class="split-piece alt" style="--w:2.0"></div>
+    </div>
+    <p class="split-legend"><span class="sw"></span>MADBase, 49,962 images <span class="sw alt"></span>Volunteer handwriting, 1,028 images</p>
+    <p class="split-caption">50,990 training images · 4,981 validation · 10,000 official test. MADBase ships 60,000 training images; hashing removed 4,038 exact duplicates from that pool, leaving 54,943 (49,962 train + 4,981 validation). The 10,000-image test set was deduplicated too and lost nothing: the single repeated pair inside it is a property of MADBase and was kept.</p>
+  </section>
+
+  <!-- ========================================================== MODELS -->
+  <section id="models" class="models">
+    <div class="section-head">
+      <p class="eyebrow">Two models, one fair fight</p>
+      <h2>From scratch, and from ImageNet.</h2>
+      <p class="section-sub">Both trained on the identical split, both scored on the identical unseen test set, both behind the same segmentation.</p>
+    </div>
+    <div class="model-grid">
+      <article class="model-card">
+        <header><h3>Custom CNN</h3><p class="tag">the one in this demo</p></header>
+        <p class="model-desc">Six 3×3 convolutions in three blocks — 32, 64, 128 channels — each block a double conv, batch norm, ReLU and a 2×2 pool. Then two dense layers.</p>
+        <ul class="specs">
+          <li><span>Parameters</span><b>435,754</b></li>
+          <li><span>File size</span><b>1.76 MB</b></li>
+          <li><span>Test accuracy</span><b>99.27%</b></li>
+          <li><span>Volunteer handwriting (465)</span><b>99.57%</b></li>
+          <li><span>Per digit, PyTorch on one CPU core</span><b>0.89 ms</b></li>
+          <li><span>Per digit, this page, end to end</span><b>26 ms</b></li>
+        </ul>
+        <p class="tiny">The 26 ms is measured here: the whole demo sheet, 55 digits, 1.45 s in Chrome on one laptop core. It includes segmentation, which is most of the time; the forward pass is a small fraction of it.</p>
+      </article>
+      <article class="model-card muted">
+        <header><h3>ResNet18 <span class="thin">transfer</span></h3><p class="tag">comparison only</p></header>
+        <p class="model-desc">A frozen ImageNet ResNet18 at 224×224 extracts features once; a small head learns the ten classes on top. One-off extraction, 5.3 s of actual training.</p>
+        <ul class="specs">
+          <li><span>Parameters</span><b>11,181,642</b></li>
+          <li><span>Checkpoint (.pt)</span><b>44.81 MB</b></li>
+          <li><span>In the browser (.onnx)</span><b>11.3 MB</b></li>
+          <li><span>Test accuracy</span><b>99.17%</b></li>
+          <li><span>Volunteer handwriting (465)</span><b>98.28%</b></li>
+          <li><span>Per digit, one CPU core</span><b>35.79 ms</b></li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <!-- ========================================================= RESULTS -->
+  <section id="results" class="results">
+    <div class="section-head">
+      <p class="eyebrow">Results</p>
+      <h2>Smaller, faster, and level on accuracy.</h2>
+      <p class="section-sub">The custom CNN wins by 0.10 points on the test set — ten images out of ten thousand, inside the noise of a single run — and it is 25× smaller and 40× faster per digit. It is not better everywhere: the frozen ResNet18 has the stronger worst class (98.30% against 95.90% on ٠). What the frozen backbone did not buy is better handwriting: 98.28% against 99.57% on the same 465 crops.</p>
+    </div>
+
+    <div class="chart-grid">
+      <figure class="chart"><figcaption>Accuracy on 10,000 unseen test digits</figcaption><div id="chartAcc"></div></figure>
+      <figure class="chart"><figcaption>Accuracy on 465 crops of her own handwriting</figcaption><div id="chartHold"></div></figure>
+      <figure class="chart wide"><figcaption>Per-digit accuracy, official test set</figcaption><div id="chartPerClass"></div></figure>
+      <figure class="chart wide"><figcaption>Where it breaks: 200 test digits, deliberately damaged</figcaption><div id="chartRobust"></div></figure>
+      <figure class="chart wide"><figcaption>Custom CNN confusion matrix — 10,000 test digits</figcaption><div id="chartConfusion"></div></figure>
+    </div>
+
+    <div class="table-wrap">
+      <table class="cmp">
+        <thead><tr><th>Metric</th><th>Custom CNN</th><th>ResNet18 (transfer)</th></tr></thead>
+        <tbody>
+          <tr><td>Test accuracy (MADBase, unseen)</td><td>99.27%</td><td>99.17%</td></tr>
+          <tr><td>Worst class accuracy</td><td>95.90% <span class="note">(digit ٠)</span></td><td>98.30%</td></tr>
+          <tr><td>Real handwriting (465 held-out crops, same writer as training)</td><td>99.57%</td><td>98.28%</td></tr>
+          <tr><td>Validation loss, final epoch</td><td>0.0483</td><td>0.0765</td></tr>
+          <tr><td>Parameters</td><td>435,754</td><td>11,181,642</td></tr>
+          <tr><td>Model file size</td><td>1.76 MB</td><td>44.81 MB checkpoint · 11.3 MB ONNX in the browser</td></tr>
+          <tr><td>Inference per digit (PyTorch, one CPU core — not the browser)</td><td>0.89 ms</td><td>35.79 ms</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+
+  <!-- ========================================================= FAILURES -->
+  <section id="failures" class="failures">
+    <div class="section-head">
+      <p class="eyebrow">Where it fails</p>
+      <h2>Five real mistakes.</h2>
+      <p class="section-sub">The 465-crop holdout contains exactly two errors, and both are shown here. The other three come from the demo path, where the input is a drawn shape rather than a photographed page. Confidence is the model's own top-1 score.</p>
+    </div>
+    <div class="fail-grid">
+      <figure class="fail">
+        <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFQAAABUCAAAAAA5AE8dAAABpUlEQVR4nOXZPWsUURTG8d8kiiBhE0EDaazSWUYQG6tYaJVPEEzhNwjRNpAurdqlFe0lXSzSWYpoZaFJEVCQhZWoSHZTDHeYuC930ETI2afae/bMM/e/M3vvnDOMtYrsd700nKDbzHTiX2b0X01H4VenLejWfocmh5y+zsT0QjZjmTus8xlMcpQ7JAB+kS73LVb4ygaHDdjFwv8I1pjhEe0GpgHwu8yyyP0UucnFZqYB8HGDJ1xJwy/N7nxR8C8n9h4FP/iWJtIbuRHEwN/jJfdogesssUMnZ3p+8DP7/iU2WE3D7zzmac70/OAPvfrl/v6LT7XgFNMnEwYqAH6FNn0yPtWX0K8A+MP0kDk2+TA8JyR+udpf5QEvxg+/SAvlAT9HZobEr5St/iLh/8VpI+G30ocjJpuZRsLfZYGF2g7YytU+kfBf8ZYt7qbI71zXKwZ+kdpc+7Wnndds8X6kaQz8qqyb4R23wTbP03SG3QMx8Ct1WKXNGvMpGL7gLVWWNh2ecY03KR4CP9/orqeWjY5stz8efv2f/sfrj4HJp68zMR1zHQPA0k1wvleINgAAAABJRU5ErkJggg==" alt="28 by 28 crop of the digit one, read as zero." width="84" height="84" />
+        <figcaption><b>١ read as ٠</b> · 72% · held-out crop 62
+          <span>The volunteer's ١ is a thick marker stroke with a blob where the pen rested. At 28×28 it is a dot, and a dot is ٠. This is the only error type in the holdout.</span>
+        </figcaption>
+      </figure>
+      <figure class="fail">
+        <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFQAAABUCAAAAAA5AE8dAAABpElEQVR4nOXYsU8UQRTH8c+dB16juRDQltipf4X11WdiY0UCfwCFfwN/ARArGgsSraz5H0yUgsTGwoBCriQQDorLXnZvndlLNJiZ/VU78zJv57tv9r2ZodXqNJpvw82Qun8zo3t12ovYOnS5qU5hssAXSAc/GP1ZoPs8B8dcVk0hpYP/5+iX477GO7DNj2Ii8TWQOv4tNywx4C2vwRf2GXPd5DQd/Fjqe8EWb1gFv/nALt+anKaDH0t9TxkW7FhlyKfW4F8zrvaMF1j5csGfFKl+pksmCzhNB7/lTmPR79Kv9pTXQ6T654E/LXxllbNBpPrngX/GZ0assAyeMOSQC67CA9PBj9X9ZVYYsclLcMUFh+zxNTwwdfzypvcZ73lVsn5ng6Ow03Twg5veWYEbsFS1jpuqf+r4SjmtX3tzY/VPB7/lTmOZP6T6ephT3viDWjaYU074XR6WmtPNwGnTkH+v/4Tf43HxfMYOB7WT4Jxywj/nqPjfP3LAL/Agh01vw0U3HrHOGh1+clIU/SyOPDH8+kX3VJG4T5UHvkCIM7robrnuACBaU4PvpOv0AAAAAElFTkSuQmCC" alt="28 by 28 crop of the digit one, read as zero with low confidence." width="84" height="84" />
+        <figcaption><b>١ read as ٠</b> · 52% · held-out crop 108
+          <span>Same cause, thinner stroke. The model split its vote: ٠ 52%, ١ 40%. A thickness-augmented training set is the fix; nothing in this page can rescue it.</span>
+        </figcaption>
+      </figure>
+      <figure class="fail noimg">
+        <figcaption><b>٣ read as ٤</b> · 52% · drawn on the demo pad
+          <span>Her ٣ ends with a descender below the line, which is what a ٤ does. The demo now answers “Not sure: ٤ 52% or ٠ 30%” instead of presenting it as a reading.</span>
+        </figcaption>
+      </figure>
+      <figure class="fail noimg">
+        <figcaption><b>English 3 read as ٤</b> · 84% · drawn on the demo pad
+          <span>Out of the training distribution: the ten classes are Arabic-Indic only. The label is still shown, but marked unsure, and the pad note says a Latin digit has no class here.</span>
+        </figcaption>
+      </figure>
+      <figure class="fail noimg">
+        <figcaption><b>٢ read as ٣</b> · 97% · printed-style ٢, test set
+          <span>The printed ٢ with an upward hook shares its skeleton with ٣. High confidence, wrong answer: this is the case the “Not sure” badge cannot catch, and the honest argument for a rejection class.</span>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+  <!-- ======================================================= REPRODUCE -->
+  <section id="reproduce" class="reproduce">
+    <div class="section-head">
+      <p class="eyebrow">Reproduce</p>
+      <h2>Everything is in the repository.</h2>
+      <p class="section-sub">Python 3.10, PyTorch and OpenCV for training and the Streamlit app; this page is plain HTML, CSS and JavaScript with the weights exported from the checkpoint.</p>
+    </div>
+    <div class="repro-grid">
+      <div class="code-card">
+        <h3>Train and evaluate</h3>
+        <pre><code>python -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install -r requirements.txt
+
+python train_custom_cnn.py --epochs 20     # custom CNN
+python transfer_train.py --model resnet18  # transfer model
+python evaluate.py --split test            # test set, once
+python compare_models.py                   # the comparison table</code></pre>
+      </div>
+      <div class="code-card">
+        <h3>Run the app</h3>
+        <pre><code>streamlit run app/app.py</code></pre>
+        <p class="tiny">Upload a photo or use the camera. The app draws every detected digit box, lists each crop with its label and confidence, and reads the whole number.</p>
+        <h3 class="mt">This page</h3>
+        <p class="tiny">Weights exported from <span class="mono">custom_cnn_best.pt</span> with batch norm folded into the convolutions; the segmentation in <span class="mono">engine.js</span> mirrors <span class="mono">vision/segmentation.py</span> and <span class="mono">preprocessing/preprocess.py</span>.</p>
+      </div>
+    </div>
+    <div class="stack">
+      <span>PyTorch</span><span>OpenCV</span><span>NumPy</span><span>Streamlit</span><span>JavaScript</span><span>Canvas</span>
+    </div>
+  </section>
+
+  <!-- ====================================================== LIMITATIONS -->
+  <section class="limits">
+    <div class="section-head"><p class="eyebrow">What this does not do</p><h2>Honest edges.</h2></div>
+    <div class="limit-grid">
+      <article><h3>Segmentation is the weak point</h3><p>On six numbers cut from one real photograph — 44 digits in all — both models score 81.8% per digit (36 of 44) and get 3 of the 6 numbers exactly right. Every one of those failures is a lost or merged glyph, not a misread one. Six numbers is a small sample; treat 81.8% as an indication, not a measurement.</p></article>
+      <article><h3>Noise is fatal</h3><p>Gaussian noise at σ = 40, on 0–255 crops, drops the custom CNN to 49.5% and the frozen ResNet18 to 48.5% on 200 test digits. That is not guessing — guessing over ten classes is 10% — but it is a coin flip between two likely digits. That is the honest answer for 28×28 crops, not a bug in the demo.</p></article>
+      <article><h3>Zero (٠) is the hard class</h3><p>Arabic-Indic zero is a small dot. It is the weakest class at 95.9% on the test set, and on a real page a dot below the size gate used to disappear from the number entirely. The demo now keeps a solid dot as a digit candidate, but that is a fix in this page's segmenter, not in the model.</p></article>
+      <article><h3>The handwriting score is one hand</h3><p>The 465 held-out crops share no image with training, but they come from the same volunteer whose other 698 crops did enter training. It measures how well the model reads a hand it has already seen, not how it reads a stranger. The number to quote for a new writer is the six-number sheet: 3 of 6 numbers exactly right.</p></article>
+      <article><h3>Ten symbols, one script</h3><p>Only Arabic-Indic digits ٠–٩. Latin digits, letters and punctuation are outside the training distribution, and the model will still answer with a digit. Drawing an English 3 on the pad comes back as ٤ or ٦ at about 30% confidence: the demo now labels that "not sure" instead of showing it as a reading.</p></article>
+    </div>
+
+    <div class="future">
+      <h3>What we would do next</h3>
+      <p class="section-sub">None of this ran tonight. It is the honest list of what would make the numbers above stronger.</p>
+      <ul>
+        <li><b>Repeat the training runs.</b> Three to five seeds, report mean ± standard deviation, and run McNemar on the 10,000 test digits. A 0.10-point gap between the two models is ten images; a single run cannot separate them.</li>
+        <li><b>Fine-tune the ResNet18 instead of freezing it.</b> Only the 10-class head was trained. A full fine-tune needs a GPU and is the fair version of "transfer learning did not pay".</li>
+        <li><b>An external test set of new writers.</b> Ten writers who never appear in training, about a hundred digits each. This is the one measurement that would turn the handwriting score into a claim about people.</li>
+        <li><b>Split by writer or by page, not by crop.</b> Crops from one page leak into each other; a page-level split would give an honest generalisation number for the volunteer too.</li>
+        <li><b>Augmentation for robustness.</b> Affine, elastic, stroke-thickness and blur variation. The robustness chart shows where the current models break, and thickness is the known gap between this volunteer's pen and MADBase.</li>
+        <li><b>A rejection class.</b> The last layer must answer with one of ten digits, so a Latin digit or a squiggle still gets a digit. The demo labels low confidence "Not sure", but the model itself cannot say "not a digit".</li>
+        <li><b>Replace the segmenter with a sequence model.</b> A CRNN with CTC over whole numbers would sidestep the glyph-splitting that causes every failure in the six-number sheet.</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <div>
+      <p class="foot-mark">٧</p>
+      <p><strong>Raqam</strong> — Arabic-Indic handwritten number recognition.<br>Model runs locally in your browser.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://github.com/hebanajm/Arabic-Number-Recognition" target="_blank" rel="noopener">Repository</a>
+      <a href="#try">Demo</a>
+      <a href="#results">Results</a>
+    </div>
+  </footer>
+</main>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
